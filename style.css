@@ -781,4 +781,11 @@ body {
         padding: 10px 8px;
         font-size: 12px;
     }
+
+    .nav-btn:disabled:hover {
+    background: #f8fafc;
+    color: #475569;
+    border-color: #e2e8f0;
+}
+
 } 

@@ -14,15 +14,56 @@ if (!firebase.apps.length) {
 const db = firebase.database();
 const auth = firebase.auth();
 
-let currentMetric = 'soru'; 
+let currentMetric = 'soru';
 let currentCalendarDate = new Date();
+
+const CALENDAR_MIN_YEAR = 2026;
+const CALENDAR_MIN_MONTH = 8; // Eylül (0-indexed: 8)
+
+function getCalendarBounds() {
+    const now = new Date();
+    const minIndex = CALENDAR_MIN_YEAR * 12 + CALENDAR_MIN_MONTH;
+    const maxIndex = now.getFullYear() * 12 + now.getMonth();
+    return { minIndex, maxIndex };
+}
+
+function clampCalendarDateToBounds(dateObj) {
+    const { minIndex, maxIndex } = getCalendarBounds();
+    let idx = dateObj.getFullYear() * 12 + dateObj.getMonth();
+    if (idx < minIndex) idx = minIndex;
+    if (idx > maxIndex) idx = maxIndex;
+    return new Date(Math.floor(idx / 12), idx % 12, 1);
+}
+
+function updateCalendarNavButtons() {
+    const { minIndex, maxIndex } = getCalendarBounds();
+    const currentIndex = currentCalendarDate.getFullYear() * 12 + currentCalendarDate.getMonth();
+
+    const prevBtn = document.querySelector('#calendarView button[onclick*="changeCalendarMonth(-1)"]');
+    const nextBtn = document.querySelector('#calendarView button[onclick*="changeCalendarMonth(1)"]');
+
+    const canGoPrev = currentIndex > minIndex;
+    const canGoNext = currentIndex < maxIndex;
+
+    if (prevBtn) {
+        prevBtn.disabled = !canGoPrev;
+        prevBtn.style.opacity = canGoPrev ? '1' : '0.35';
+        prevBtn.style.cursor = canGoPrev ? 'pointer' : 'not-allowed';
+    }
+
+    if (nextBtn) {
+        nextBtn.disabled = !canGoNext;
+        nextBtn.style.opacity = canGoNext ? '1' : '0.35';
+        nextBtn.style.cursor = canGoNext ? 'pointer' : 'not-allowed';
+    }
+}
 
 function switchTab(viewId) {
     document.querySelectorAll('.view-section').forEach(el => el.style.display = 'none');
     document.getElementById(viewId).style.display = 'block';
 
     document.querySelectorAll('.sidebar nav a').forEach(el => el.classList.remove('active'));
-    
+
     const links = document.querySelectorAll('.sidebar nav a');
     links.forEach(link => {
         if (link.getAttribute('onclick') && link.getAttribute('onclick').includes(viewId)) {
@@ -65,7 +106,7 @@ window.addEventListener('click', function(e) {
 function setAllowedDates() {
     const today = new Date();
     const todayStr = today.toISOString().split('T')[0];
-    
+
     const thirtyDaysAgo = new Date(today);
     thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
     const minStr = thirtyDaysAgo.toISOString().split('T')[0];
@@ -96,7 +137,8 @@ auth.onAuthStateChanged(user => {
         document.getElementById('authSection').style.display = 'none';
         document.getElementById('dashboardSection').style.display = 'block';
         document.getElementById('appSidebar').style.display = 'flex';
-        
+
+        currentCalendarDate = clampCalendarDateToBounds(new Date());
         loadUserProfile(user);
         loadChartData();
         setAllowedDates();
@@ -118,11 +160,11 @@ document.getElementById('registerForm').addEventListener('submit', (e) => {
     auth.createUserWithEmailAndPassword(email, password)
         .then(cred => {
             cred.user.updateProfile({ displayName: name });
-            return db.ref('users/' + cred.user.uid + '/profile').set({ 
-                isim: name, 
-                eposta: email, 
-                telefon: phone, 
-                sinif: grade 
+            return db.ref('users/' + cred.user.uid + '/profile').set({
+                isim: name,
+                eposta: email,
+                telefon: phone,
+                sinif: grade
             });
         })
         .then(() => {
@@ -152,15 +194,15 @@ document.getElementById('studyForm').addEventListener('submit', (e) => {
     if (!user) return;
 
     const date = document.getElementById('studyDate').value;
-    
+
     const todayObj = new Date();
-    todayObj.setHours(0,0,0,0);
-    
+    todayObj.setHours(0, 0, 0, 0);
+
     const thirtyDaysAgoObj = new Date(todayObj);
     thirtyDaysAgoObj.setDate(thirtyDaysAgoObj.getDate() - 30);
 
     const selectedObj = new Date(date);
-    selectedObj.setHours(0,0,0,0);
+    selectedObj.setHours(0, 0, 0, 0);
 
     if (selectedObj < thirtyDaysAgoObj || selectedObj > todayObj) {
         alert("Sadece son 30 gün içinde kayıt girebilirsiniz. Gelecek tarihlere kayıt yapılamaz! 🛑");
@@ -224,11 +266,11 @@ function markAsNotStudied() {
     }
 
     const todayObj = new Date();
-    todayObj.setHours(0,0,0,0);
+    todayObj.setHours(0, 0, 0, 0);
     const thirtyDaysAgoObj = new Date(todayObj);
     thirtyDaysAgoObj.setDate(thirtyDaysAgoObj.getDate() - 30);
     const selectedObj = new Date(dateInput);
-    selectedObj.setHours(0,0,0,0);
+    selectedObj.setHours(0, 0, 0, 0);
 
     if (selectedObj < thirtyDaysAgoObj || selectedObj > todayObj) {
         alert("Geçersiz tarih seçimi! Sadece son 30 gün içinde işlem yapabilirsiniz. 🛑");
@@ -639,13 +681,24 @@ function renderMonthlyLeaderboards(allUsersData, currentUid) {
 }
 
 function changeCalendarMonth(offset) {
-    currentCalendarDate.setMonth(currentCalendarDate.getMonth() + offset);
+    const { minIndex, maxIndex } = getCalendarBounds();
+    const nextIndex = (currentCalendarDate.getFullYear() * 12 + currentCalendarDate.getMonth()) + offset;
+
+    if (nextIndex < minIndex || nextIndex > maxIndex) {
+        updateCalendarNavButtons();
+        return;
+    }
+
+    currentCalendarDate = new Date(Math.floor(nextIndex / 12), nextIndex % 12, 1);
     loadCalendarGrid();
 }
 
 function loadCalendarGrid() {
     const user = auth.currentUser;
     if (!user) return;
+
+    currentCalendarDate = clampCalendarDateToBounds(currentCalendarDate);
+    updateCalendarNavButtons();
 
     const year = currentCalendarDate.getFullYear();
     const month = currentCalendarDate.getMonth();
@@ -746,7 +799,7 @@ function loadReportsTable() {
             const formattedDate = `${parts[2]}.${parts[1]}.${parts[0]}`;
 
             const tr = document.createElement('tr');
-            
+
             // Sadece en son girilen ilk 2 kayıt için düzenle butonu aktif
             let actionHtml = '';
             if (index < 2) {
@@ -768,7 +821,7 @@ function loadReportsTable() {
 function editEntry(dateStr) {
     switchTab('createView');
     document.getElementById('studyDate').value = dateStr;
-    
+
     const user = auth.currentUser;
     if (!user) return;
 
@@ -855,7 +908,7 @@ function calculateStreaks(entries) {
     document.getElementById('currentStreakVal').innerText = currentStreak;
     document.getElementById('bestStreakVal').innerText = bestStreak;
     document.getElementById('totalDaysVal').innerText = totalWorkedDays;
-} 
+}
 
 function loadUserProfile(user) {
     if (!user) return;
