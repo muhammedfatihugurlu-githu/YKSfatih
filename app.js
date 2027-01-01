@@ -386,6 +386,7 @@ function loadChartData() {
             }
 
         } else if (range === 'weekly') {
+            const monthNamesShort = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
             const now = new Date();
             now.setHours(0, 0, 0, 0);
 
@@ -415,7 +416,12 @@ function loadChartData() {
 
                 const startStr = toDateStr(cursor);
                 const endStr = toDateStr(weekEnd);
-                const label = `${cursor.getDate()}.${cursor.getMonth() + 1}`;
+
+                const startText = `${cursor.getDate()} ${monthNamesShort[cursor.getMonth()]} ${cursor.getFullYear()}`;
+                const endText = cursor.getFullYear() === weekEnd.getFullYear()
+                    ? `${weekEnd.getDate()} ${monthNamesShort[weekEnd.getMonth()]}`
+                    : `${weekEnd.getDate()} ${monthNamesShort[weekEnd.getMonth()]} ${weekEnd.getFullYear()}`;
+                const label = `${startText} - ${endText}`;
 
                 weeks.unshift({ startStr, endStr, label });
                 cursor.setDate(cursor.getDate() - 7);
@@ -543,6 +549,8 @@ function loadChartData() {
         });
     });
 }
+ 
+
 
 function loadCalendarGrid() {
     const user = auth.currentUser;
