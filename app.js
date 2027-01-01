@@ -281,10 +281,29 @@ function loadChartData() {
         let avgValues = [];
 
         if (range === 'monthly') {
-            labels = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
-            
-            labels.forEach((_, monthIndex) => {
-                let mStr = String(monthIndex + 1).padStart(2, '0');
+            const monthNames = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
+            const now = new Date();
+            const currentYear = now.getFullYear();
+            const currentMonth = now.getMonth() + 1;
+
+            const minMonthIndex = 2026 * 12 + 8; // 2026 Eylül
+            const currentMonthIndex = currentYear * 12 + (currentMonth - 1);
+            const windowStartIndex = Math.max(minMonthIndex, currentMonthIndex - 11);
+
+            const candidateMonths = [];
+            for (let idx = windowStartIndex; idx <= currentMonthIndex; idx++) {
+                const y = Math.floor(idx / 12);
+                const m = (idx % 12) + 1;
+                const mStr = String(m).padStart(2, '0');
+                candidateMonths.push({
+                    year: y,
+                    month: m,
+                    prefix: `${y}-${mStr}`,
+                    label: y === currentYear ? monthNames[m - 1] : `${monthNames[m - 1]} ${y}`
+                });
+            }
+
+            candidateMonths.forEach(item => {
                 let uVal = 0;
                 let activeSum = 0;
                 let activeCount = 0;
@@ -295,7 +314,7 @@ function loadChartData() {
                     let hasEntryThisMonth = false;
 
                     Object.keys(entries).forEach(dateKey => {
-                        if (dateKey.startsWith(`2026-${mStr}`)) {
+                        if (dateKey.startsWith(item.prefix)) {
                             hasEntryThisMonth = true;
                             let val = 0;
                             if (currentMetric === 'soru') val = entries[dateKey].soru || 0;
@@ -314,15 +333,21 @@ function loadChartData() {
                     }
                 });
 
-                userValues.push(currentMetric === 'calisma' ? Number(uVal.toFixed(2)) : uVal);
-                let avg = activeCount > 0 ? (activeSum / activeCount) : 0;
-                avgValues.push(currentMetric === 'calisma' ? Number(avg.toFixed(2)) : Math.round(avg));
+                if (activeCount > 0) {
+                    labels.push(item.label);
+                    userValues.push(currentMetric === 'calisma' ? Number(uVal.toFixed(2)) : uVal);
+                    let avg = activeSum / activeCount;
+                    avgValues.push(currentMetric === 'calisma' ? Number(avg.toFixed(2)) : Math.round(avg));
+                }
             });
 
         } else if (range === 'yearly') {
-            labels = ["2026", "2027", "2028", "2029"];
-            
-            labels.forEach(year => {
+            const currentYear = new Date().getFullYear();
+            const minYear = 2026;
+            const windowStartYear = Math.max(minYear, currentYear - 11);
+
+            for (let year = windowStartYear; year <= currentYear; year++) {
+                const yearStr = String(year);
                 let uVal = 0;
                 let activeSum = 0;
                 let activeCount = 0;
@@ -333,7 +358,7 @@ function loadChartData() {
                     let hasEntryThisYear = false;
 
                     Object.keys(entries).forEach(dateKey => {
-                        if (dateKey.startsWith(year)) {
+                        if (dateKey.startsWith(yearStr)) {
                             hasEntryThisYear = true;
                             let val = 0;
                             if (currentMetric === 'soru') val = entries[dateKey].soru || 0;
@@ -352,14 +377,91 @@ function loadChartData() {
                     }
                 });
 
-                userValues.push(currentMetric === 'calisma' ? Number(uVal.toFixed(2)) : uVal);
-                let avg = activeCount > 0 ? (activeSum / activeCount) : 0;
-                avgValues.push(currentMetric === 'calisma' ? Number(avg.toFixed(2)) : Math.round(avg));
+                if (activeCount > 0) {
+                    labels.push(yearStr);
+                    userValues.push(currentMetric === 'calisma' ? Number(uVal.toFixed(2)) : uVal);
+                    let avg = activeSum / activeCount;
+                    avgValues.push(currentMetric === 'calisma' ? Number(avg.toFixed(2)) : Math.round(avg));
+                }
+            }
+
+        } else if (range === 'weekly') {
+            const now = new Date();
+            now.setHours(0, 0, 0, 0);
+
+            const dayOfWeek = now.getDay();
+            const diffToMonday = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
+            const currentWeekStart = new Date(now);
+            currentWeekStart.setDate(now.getDate() - diffToMonday);
+
+            const startAnchor = new Date(2026, 8, 1); // Eylül = 8
+            startAnchor.setHours(0, 0, 0, 0);
+            const anchorDiff = startAnchor.getDay() === 0 ? 6 : startAnchor.getDay() - 1;
+            const minWeekStart = new Date(startAnchor);
+            minWeekStart.setDate(startAnchor.getDate() - anchorDiff);
+
+            const weeks = [];
+            const cursor = new Date(currentWeekStart);
+            while (cursor >= minWeekStart && weeks.length < 12) {
+                const weekEnd = new Date(cursor);
+                weekEnd.setDate(cursor.getDate() + 6);
+
+                const toDateStr = d => {
+                    const y = d.getFullYear();
+                    const m = String(d.getMonth() + 1).padStart(2, '0');
+                    const day = String(d.getDate()).padStart(2, '0');
+                    return `${y}-${m}-${day}`;
+                };
+
+                const startStr = toDateStr(cursor);
+                const endStr = toDateStr(weekEnd);
+                const label = `${cursor.getDate()}.${cursor.getMonth() + 1}`;
+
+                weeks.unshift({ startStr, endStr, label });
+                cursor.setDate(cursor.getDate() - 7);
+            }
+
+            weeks.forEach(week => {
+                let uVal = 0;
+                let activeSum = 0;
+                let activeCount = 0;
+
+                Object.keys(allUsersData).forEach(uid => {
+                    const entries = allUsersData[uid].entries || {};
+                    let userWeekTotal = 0;
+                    let hasEntryThisWeek = false;
+
+                    Object.keys(entries).forEach(dateKey => {
+                        if (dateKey >= week.startStr && dateKey <= week.endStr) {
+                            hasEntryThisWeek = true;
+                            let val = 0;
+                            if (currentMetric === 'soru') val = entries[dateKey].soru || 0;
+                            else if (currentMetric === 'kitap') val = entries[dateKey].sayfa || 0;
+                            else if (currentMetric === 'calisma') val = Number(entries[dateKey].sure) || 0;
+                            userWeekTotal += val;
+                        }
+                    });
+
+                    if (hasEntryThisWeek) {
+                        activeSum += userWeekTotal;
+                        activeCount++;
+                        if (uid === user.uid) {
+                            uVal = userWeekTotal;
+                        }
+                    }
+                });
+
+                if (activeCount > 0) {
+                    labels.push(week.label);
+                    userValues.push(currentMetric === 'calisma' ? Number(uVal.toFixed(2)) : uVal);
+                    let avg = activeSum / activeCount;
+                    avgValues.push(currentMetric === 'calisma' ? Number(avg.toFixed(2)) : Math.round(avg));
+                }
             });
 
         } else {
-            let count = (range === 'weekly') ? 7 : 10;
-            
+            let count = 10;
+
             for (let i = count - 1; i >= 0; i--) {
                 const d = new Date();
                 d.setDate(d.getDate() - i);
@@ -440,11 +542,6 @@ function loadChartData() {
             }
         });
     });
-}
-
-function changeCalendarMonth(offset) {
-    currentCalendarDate.setMonth(currentCalendarDate.getMonth() + offset);
-    loadCalendarGrid();
 }
 
 function loadCalendarGrid() {
