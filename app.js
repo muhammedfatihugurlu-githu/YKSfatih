@@ -1,4 +1,3 @@
-
 const firebaseConfig = {
     apiKey: "AIzaSyDWCM6kkyW1uhMVdYaYQEzfNZM6GM9tmUY",
     authDomain: "fetih-social.firebaseapp.com",
@@ -547,10 +546,102 @@ function loadChartData() {
                 }
             }
         });
+
+        renderMonthlyLeaderboards(allUsersData, user.uid);
     });
 }
- 
 
+function formatStudyDuration(totalHours) {
+    const safeHours = Number(totalHours) || 0;
+    const h = Math.floor(safeHours);
+    const m = Math.round((safeHours - h) * 60);
+    if (h === 0) return `${m} dk`;
+    if (m === 0) return `${h} sa`;
+    return `${h} sa ${m} dk`;
+}
+
+function renderMonthlyLeaderboards(allUsersData, currentUid) {
+    const monthNames = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = now.getMonth();
+    const prefix = `${year}-${String(month + 1).padStart(2, '0')}`;
+
+    const monthLabelEl = document.getElementById('leaderboardMonthLabel');
+    if (monthLabelEl) {
+        monthLabelEl.innerText = `${monthNames[month]} ${year}`;
+    }
+
+    const stats = Object.keys(allUsersData).map(uid => {
+        const userObj = allUsersData[uid] || {};
+        const profile = userObj.profile || {};
+        const entries = userObj.entries || {};
+
+        let soru = 0;
+        let sayfa = 0;
+        let sure = 0;
+
+        Object.keys(entries).forEach(dateKey => {
+            if (dateKey.startsWith(prefix)) {
+                const entry = entries[dateKey] || {};
+                soru += Number(entry.soru) || 0;
+                sayfa += Number(entry.sayfa) || 0;
+                sure += Number(entry.sure) || 0;
+            }
+        });
+
+        return {
+            uid,
+            name: profile.isim || 'Öğrenci',
+            grade: profile.sinif || '',
+            soru,
+            sayfa,
+            sure
+        };
+    });
+
+    const buildList = (containerId, key, formatter) => {
+        const container = document.getElementById(containerId);
+        if (!container) return;
+
+        const top10 = stats
+            .filter(item => item[key] > 0)
+            .sort((a, b) => b[key] - a[key])
+            .slice(0, 10);
+
+        if (top10.length === 0) {
+            container.innerHTML = `<div class="leaderboard-empty">Bu ay henüz kayıt yok.</div>`;
+            return;
+        }
+
+        container.innerHTML = top10.map((item, idx) => {
+            const rank = idx + 1;
+            const medal = rank === 1 ? '🥇' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : `#${rank}`;
+            const isMe = item.uid === currentUid ? ' is-me' : '';
+            const gradeText = item.grade ? `<span class="leaderboard-grade">${item.grade}</span>` : '';
+
+            return `
+                <div class="leaderboard-row${isMe}">
+                    <div class="leaderboard-rank">${medal}</div>
+                    <div class="leaderboard-user">
+                        <span class="leaderboard-name">${item.name}</span>
+                        ${gradeText}
+                    </div>
+                    <div class="leaderboard-value">${formatter(item[key])}</div>
+                </div>
+            `;
+        }).join('');
+    };
+
+    buildList('leaderboardQuestions', 'soru', v => `${v} soru`);
+    buildList('leaderboardPages', 'sayfa', v => `${v} sayfa`);
+    buildList('leaderboardHours', 'sure', v => formatStudyDuration(v));
+}
+
+function changeCalendarMonth(offset) {
+    currentCalendarDate.setMonth(currentCalendarDate.getMonth() + offset);
+    loadCalendarGrid();
+}
 
 function loadCalendarGrid() {
     const user = auth.currentUser;
