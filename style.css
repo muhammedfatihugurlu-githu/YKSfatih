@@ -788,4 +788,42 @@ body {
     border-color: #e2e8f0;
 }
 
+.streak-leaderboard-card {
+    padding: 20px;
+}
+
+.streak-leaderboard-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    padding-bottom: 12px;
+    margin-bottom: 10px;
+    border-bottom: 1px solid #f1f5f9;
+}
+
+.streak-leaderboard-badge {
+    font-size: 11px;
+    font-weight: 700;
+    color: #4f46e5;
+    background: #eef2ff;
+    padding: 4px 10px;
+    border-radius: 999px;
+    white-space: nowrap;
+}
+
+.streak-leaderboard-card .leaderboard-row {
+    padding: 7px 9px;
+    font-size: 12.5px;
+}
+
+.streak-leaderboard-card .leaderboard-rank {
+    width: 24px;
+    font-size: 13px;
+}
+
+.streak-leaderboard-card .leaderboard-value {
+    font-size: 12px;
+}
+
 } 

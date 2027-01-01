@@ -712,10 +712,12 @@ function loadCalendarGrid() {
     const grid = document.getElementById('calendarGrid');
     grid.style.opacity = '0.6';
 
-    db.ref(`users/${user.uid}/entries`).once('value', snapshot => {
+    db.ref('users').once('value', snapshot => {
         if (renderToken !== calendarRenderToken) return;
 
-        const data = snapshot.val() || {};
+        const allUsersData = snapshot.val() || {};
+        const userEntries = (allUsersData[user.uid] && allUsersData[user.uid].entries) || {};
+
         grid.innerHTML = '';
         grid.style.opacity = '1';
 
@@ -731,7 +733,7 @@ function loadCalendarGrid() {
             div.innerText = day;
             div.style.cursor = 'pointer';
 
-            if (data[dateStr]) {
+            if (userEntries[dateStr]) {
                 div.classList.add('worked');
             }
 
@@ -777,7 +779,8 @@ function loadCalendarGrid() {
             grid.appendChild(div);
         }
 
-        calculateStreaks(data);
+        calculateStreaks(userEntries);
+        renderStreakLeaderboard(allUsersData, user.uid);
     });
 }
 
@@ -847,35 +850,29 @@ function editEntry(dateStr) {
     });
 }
 
-function calculateStreaks(entries) {
-    let bestStreak = 0;
-    let tempStreak = 0;
-    let totalWorkedDays = 0;
-
-    const registeredDates = Object.keys(entries).sort();
-    totalWorkedDays = registeredDates.length;
+function computeStreakStats(entries) {
+    const safeEntries = entries || {};
+    const registeredDates = Object.keys(safeEntries).sort();
+    const totalWorkedDays = registeredDates.length;
 
     if (registeredDates.length === 0) {
-        document.getElementById('currentStreakVal').innerText = 0;
-        document.getElementById('bestStreakVal').innerText = 0;
-        document.getElementById('totalDaysVal').innerText = 0;
-        return;
+        return { currentStreak: 0, bestStreak: 0, totalWorkedDays: 0 };
     }
+
+    let bestStreak = 0;
+    let tempStreak = 0;
 
     for (let i = 0; i < registeredDates.length; i++) {
         if (i === 0) {
             tempStreak = 1;
         } else {
-            const prevDate = new Date(registeredDates[i - 1]);
-            const currDate = new Date(registeredDates[i]);
-            const diffTime = Math.abs(currDate - prevDate);
-            const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+            const [py, pm, pd] = registeredDates[i - 1].split('-').map(Number);
+            const [cy, cm, cd] = registeredDates[i].split('-').map(Number);
+            const prevUtc = Date.UTC(py, pm - 1, pd);
+            const currUtc = Date.UTC(cy, cm - 1, cd);
+            const diffDays = Math.round((currUtc - prevUtc) / (1000 * 60 * 60 * 24));
 
-            if (diffDays === 1) {
-                tempStreak++;
-            } else {
-                tempStreak = 1;
-            }
+            tempStreak = diffDays === 1 ? tempStreak + 1 : 1;
         }
 
         if (tempStreak > bestStreak) {
@@ -890,32 +887,82 @@ function calculateStreaks(entries) {
     const yesterday = new Date(today);
     yesterday.setDate(yesterday.getDate() - 1);
 
-    const lastWorkedDateStr = registeredDates[registeredDates.length - 1];
-    const lastWorkedDate = new Date(lastWorkedDateStr);
+    const [ly, lm, ld] = registeredDates[registeredDates.length - 1].split('-').map(Number);
+    const lastWorkedDate = new Date(ly, lm - 1, ld);
     lastWorkedDate.setHours(0, 0, 0, 0);
 
     if (lastWorkedDate.getTime() === today.getTime() || lastWorkedDate.getTime() === yesterday.getTime()) {
-        let checkDate = new Date(lastWorkedDate);
+        const dateSet = new Set(registeredDates);
+        const checkDate = new Date(lastWorkedDate);
 
         while (true) {
-            const mStr = String(checkDate.getMonth() + 1).padStart(2, '0');
-            const dStr = String(checkDate.getDate()).padStart(2, '0');
-            const dateStr = `${checkDate.getFullYear()}-${mStr}-${dStr}`;
+            const y = checkDate.getFullYear();
+            const m = String(checkDate.getMonth() + 1).padStart(2, '0');
+            const d = String(checkDate.getDate()).padStart(2, '0');
+            const dateStr = `${y}-${m}-${d}`;
 
-            if (registeredDates.includes(dateStr)) {
+            if (dateSet.has(dateStr)) {
                 currentStreak++;
                 checkDate.setDate(checkDate.getDate() - 1);
             } else {
                 break;
             }
         }
-    } else {
-        currentStreak = 0;
     }
 
+    return { currentStreak, bestStreak, totalWorkedDays };
+}
+
+function calculateStreaks(entries) {
+    const { currentStreak, bestStreak, totalWorkedDays } = computeStreakStats(entries);
     document.getElementById('currentStreakVal').innerText = currentStreak;
     document.getElementById('bestStreakVal').innerText = bestStreak;
     document.getElementById('totalDaysVal').innerText = totalWorkedDays;
+}
+
+function renderStreakLeaderboard(allUsersData, currentUid) {
+    const container = document.getElementById('leaderboardBestStreak');
+    if (!container) return;
+
+    const rankings = Object.keys(allUsersData || {})
+        .map(uid => {
+            const userObj = allUsersData[uid] || {};
+            const profile = userObj.profile || {};
+            const { bestStreak } = computeStreakStats(userObj.entries || {});
+
+            return {
+                uid,
+                name: profile.isim || 'Öğrenci',
+                grade: profile.sinif || '',
+                bestStreak
+            };
+        })
+        .filter(item => item.bestStreak > 0)
+        .sort((a, b) => b.bestStreak - a.bestStreak)
+        .slice(0, 10);
+
+    if (rankings.length === 0) {
+        container.innerHTML = `<div class="leaderboard-empty">Henüz seri kaydı yok.</div>`;
+        return;
+    }
+
+    container.innerHTML = rankings.map((item, idx) => {
+        const rank = idx + 1;
+        const medal = rank === 1 ? '🥇' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : `#${rank}`;
+        const isMe = item.uid === currentUid ? ' is-me' : '';
+        const gradeText = item.grade ? `<span class="leaderboard-grade">${item.grade}</span>` : '';
+
+        return `
+            <div class="leaderboard-row${isMe}">
+                <div class="leaderboard-rank">${medal}</div>
+                <div class="leaderboard-user">
+                    <span class="leaderboard-name">${item.name}</span>
+                    ${gradeText}
+                </div>
+                <div class="leaderboard-value">${item.bestStreak} gün</div>
+            </div>
+        `;
+    }).join('');
 }
 
 function loadUserProfile(user) {
