@@ -693,6 +693,8 @@ function changeCalendarMonth(offset) {
     loadCalendarGrid();
 }
 
+let calendarRenderToken = 0;
+
 function loadCalendarGrid() {
     const user = auth.currentUser;
     if (!user) return;
@@ -702,14 +704,20 @@ function loadCalendarGrid() {
 
     const year = currentCalendarDate.getFullYear();
     const month = currentCalendarDate.getMonth();
+    const renderToken = ++calendarRenderToken;
 
     const monthNames = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
     document.getElementById('calendarMonthTitle').innerText = `${monthNames[month]} ${year}`;
 
+    const grid = document.getElementById('calendarGrid');
+    grid.style.opacity = '0.6';
+
     db.ref(`users/${user.uid}/entries`).once('value', snapshot => {
+        if (renderToken !== calendarRenderToken) return;
+
         const data = snapshot.val() || {};
-        const grid = document.getElementById('calendarGrid');
         grid.innerHTML = '';
+        grid.style.opacity = '1';
 
         const daysInMonth = new Date(year, month + 1, 0).getDate();
 
